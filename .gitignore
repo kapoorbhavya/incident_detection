@@ -1,0 +1,8 @@
+# ResQOne ai_service
+venv/
+.venv/
+__pycache__/
+*.pyc
+.env
+.vscode/
+*.zip

@@ -1,0 +1,50 @@
+"""ResQOne AI service - image incident classifier (decision support, human approval required).
+Run:   uvicorn main:app --reload
+Docs:  http://127.0.0.1:8000/docs   (Swagger: upload a photo and see the result)
+"""
+import io, os
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from pydantic import BaseModel
+from PIL import Image, UnidentifiedImageError
+from predict_image import ImagePredictor
+
+MODEL_PATH = os.environ.get("MODEL_PATH", os.path.join("models", "image_clf_clip_lr.joblib"))
+MAX_BYTES = 10 * 1024 * 1024                      # reject uploads over 10 MB
+ALLOWED = {"image/jpeg", "image/png", "image/webp", "image/bmp"}
+
+class Prediction(BaseModel):
+    is_real: bool
+    real_confidence: float
+    label: str
+    confidence: float
+    needs_human_review: bool
+    probabilities: dict[str, float]
+    model_version: str
+    timestamp: str
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    app.state.predictor = ImagePredictor(MODEL_PATH)     # load CLIP + classifier ONCE at startup
+    yield
+
+app = FastAPI(title="ResQOne AI service", version="0.1.0", lifespan=lifespan,
+              description="Image incident-type classifier. Output is decision support: confidence below 0.5 is flagged for human review.")
+
+@app.get("/health")
+def health():
+    p = app.state.predictor
+    return {"status": "ok", "model_version": p.version, "classes": [str(c) for c in p.clf.classes_]}
+
+@app.post("/predict/image", response_model=Prediction)
+def predict_image(file: UploadFile = File(..., description="A photo (jpg, png, webp or bmp, max 10 MB)")):
+    if file.content_type not in ALLOWED:
+        raise HTTPException(415, f"unsupported file type {file.content_type}; send jpg, png, webp or bmp")
+    data = file.file.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, "image too large (max 10 MB)")
+    try:
+        im = Image.open(io.BytesIO(data)); im.load()
+    except (UnidentifiedImageError, OSError):
+        raise HTTPException(400, "could not read this file as an image")
+    return app.state.predictor.predict(im)
