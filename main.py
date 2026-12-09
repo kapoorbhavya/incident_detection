@@ -25,6 +25,8 @@ def require_key(key: str = Security(api_key_header)):
         raise HTTPException(401, "invalid or missing API key")
 
 class Prediction(BaseModel):
+    is_real: bool
+    real_confidence: float
     label: str
     confidence: float
     needs_human_review: bool
