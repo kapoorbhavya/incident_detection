@@ -1,9 +1,19 @@
+
 fastapi
 uvicorn[standard]
 python-multipart
-torch
-transformers
+
+# CPU-only PyTorch (no CUDA dependencies)
+torch==2.6.0+cpu
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+# CLIP support
+transformers==4.49.0
+
+# Image processing
 pillow
-scikit-learn
+
+# Match the model's training environment
+scikit-learn==1.6.1
 joblib
-numpy
+numpy==1.26.4
